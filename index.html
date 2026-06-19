@@ -707,6 +707,15 @@
         <span class="topbar-title" id="pageTitle">Scholarship Tracker</span>
       </div>
       <div class="topbar-actions">
+        <button class="btn btn-ghost btn-sm" onclick="exportData()" title="Export all scholarships as JSON backup">
+          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 12V4m0 0L8 8m4-4l4 4"/></svg>
+          Export
+        </button>
+        <label class="btn btn-ghost btn-sm" title="Import scholarships from JSON file" style="cursor:pointer;margin:0">
+          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 4v8m0 0l-4-4m4 4l4-4"/></svg>
+          Import
+          <input type="file" accept=".json,application/json" onchange="importData(event)" style="display:none" />
+        </label>
         <button class="btn btn-ghost btn-sm" onclick="loadSampleData()">
           <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
           Sample Data
@@ -952,7 +961,10 @@
       <!-- Deadlines Page -->
       <div class="page" id="page-notifications">
         <div class="section-heading">Upcoming Deadlines</div>
-        <div class="section-sub">Your scholarships sorted by deadline — closest first.</div>
+        <div class="section-sub">Your scholarships sorted by deadline — closest first. Enable browser notifications to get reminders at 30, 14, 7, 3, and 1 day(s) before each deadline.</div>
+        <div style="margin-bottom:16px">
+          <button class="btn btn-ghost btn-sm" onclick="toggleNotifications()" id="notifToggleBtn">🔕 Notifications: OFF</button>
+        </div>
         <div id="deadlineList"></div>
       </div>
     </div>
@@ -1008,7 +1020,14 @@
       </div>
       <div class="form-group">
         <label class="form-label">Application Link</label>
-        <input class="input" type="url" id="fLink" placeholder="https://..." />
+        <input class="input" type="url" id="fLink" placeholder="https://..." onblur="maybeAutofill()" />
+        <div class="hint" id="autofillHint" style="display:none;margin-top:6px">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="autofillFromLink()" id="autofillBtn" style="margin-top:4px">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><path d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
+            Auto-fill with AI
+          </button>
+          <span style="margin-left:6px;font-size:11px;color:var(--text3)">Uses your selected AI provider to extract scholarship details from the URL</span>
+        </div>
       </div>
       <div class="form-group">
         <label class="form-label">Notes / Description</label>
@@ -2237,6 +2256,235 @@ function showToast(msg, type = 'info') {
 document.getElementById('scholarshipModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeModal(); });
 document.getElementById('historyModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeHistoryModal(); });
 
+// ─── EXPORT / IMPORT ────────────────────────────────────────────────────────
+
+function exportData() {
+  if (scholarships.length === 0) {
+    showToast('No scholarships to export', 'error');
+    return;
+  }
+  const payload = {
+    app: 'ScholarHub',
+    version: '2.1.0',
+    exportedAt: new Date().toISOString(),
+    count: scholarships.length,
+    scholarships: scholarships,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  const ts = new Date().toISOString().split('T')[0];
+  a.download = `scholarhub-backup-${ts}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast(`Exported ${scholarships.length} scholarships`, 'success');
+}
+
+function importData(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  event.target.value = ''; // reset so same file can be re-selected
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      let imported = [];
+      if (Array.isArray(data)) imported = data;
+      else if (Array.isArray(data.scholarships)) imported = data.scholarships;
+      else throw new Error('Invalid format: expected array or { scholarships: [...] }');
+
+      // Validate and normalize
+      const valid = imported.filter(s => s && typeof s.name === 'string' && typeof s.deadline === 'string');
+      if (valid.length === 0) throw new Error('No valid scholarship entries found in file');
+
+      // Assign new IDs to avoid collisions; preserve history if present
+      const normalized = valid.map(s => ({
+        id: uid(),
+        name: s.name,
+        country: s.country || '',
+        deadline: s.deadline,
+        fundingType: s.fundingType || 'Fully Funded',
+        status: s.status || 'Not Started',
+        link: s.link || '',
+        description: s.description || '',
+        history: Array.isArray(s.history) ? s.history : [{ from: null, to: s.status || 'Not Started', note: 'Imported', date: new Date().toISOString() }],
+        createdAt: s.createdAt || new Date().toISOString(),
+      }));
+
+      const mode = confirm(`Import ${normalized.length} scholarship(s)?\n\nClick OK to MERGE with existing data.\nClick Cancel to REPLACE all existing data.`)
+        ? 'merge' : 'replace';
+
+      if (mode === 'replace') scholarships = normalized;
+      else scholarships = scholarships.concat(normalized);
+
+      save();
+      renderList();
+      showToast(`Imported ${normalized.length} scholarship(s) (${mode})`, 'success');
+    } catch (err) {
+      showToast('Import failed: ' + err.message, 'error');
+    }
+  };
+  reader.readAsText(file);
+}
+
+// ─── AI AUTO-FILL FROM URL ──────────────────────────────────────────────────
+
+function maybeAutofill() {
+  const link = document.getElementById('fLink').value.trim();
+  const hint = document.getElementById('autofillHint');
+  const btn = document.getElementById('autofillBtn');
+  if (!hint || !btn) return;
+  // Show the hint only if URL looks valid AND name is empty (user might want autofill)
+  const name = document.getElementById('fName').value.trim();
+  if (link && /^https?:\/\//.test(link) && !name) {
+    hint.style.display = 'block';
+    // Disable button if no provider key
+    const apiKey = getApiKey(currentProvider);
+    btn.disabled = !apiKey;
+    btn.title = apiKey ? 'Auto-fill with AI' : `No API key set for ${PROVIDERS[currentProvider].name}`;
+  } else {
+    hint.style.display = 'none';
+  }
+}
+
+async function autofillFromLink() {
+  const link = document.getElementById('fLink').value.trim();
+  if (!link) { showToast('Enter a URL first', 'error'); return; }
+
+  const apiKey = getApiKey(currentProvider);
+  if (!apiKey) {
+    showToast(`No API key set for ${PROVIDERS[currentProvider].name}. Add it in AI Settings.`, 'error');
+    return;
+  }
+
+  const btn = document.getElementById('autofillBtn');
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="loader"></span> Extracting...';
+
+  const systemPrompt = `You are a scholarship information extractor. Given a scholarship URL, infer the most likely details based on your knowledge of that scholarship program. Return STRICT JSON in this exact format (no markdown, no prose outside JSON):
+{
+  "name": "<full scholarship name>",
+  "country": "<primary country of study>",
+  "deadline": "<YYYY-MM-DD, or next likely deadline if you know the annual cycle>",
+  "fundingType": "<Fully Funded | Partially Funded>",
+  "description": "<1-2 sentence summary of what the scholarship offers>"
+}
+
+If you don't know the exact deadline, estimate the next annual deadline based on past years' cycles. Always return valid JSON.`;
+
+  try {
+    const reply = await PROVIDERS[currentProvider].call({
+      apiKey,
+      model: PROVIDERS[currentProvider].defaultModel,
+      system: systemPrompt,
+      messages: [{ role: 'user', content: `Scholarship URL: ${link}\n\nPlease extract the details.` }],
+      maxTokens: 600,
+    });
+
+    let jsonStr = reply.trim();
+    const jsonMatch = jsonStr.match(/\{[\s\S]*\}/);
+    if (jsonMatch) jsonStr = jsonMatch[0];
+    const parsed = JSON.parse(jsonStr);
+
+    // Fill in fields that are currently empty (don't overwrite user input)
+    if (!document.getElementById('fName').value.trim() && parsed.name) document.getElementById('fName').value = parsed.name;
+    if (!document.getElementById('fCountry').value.trim() && parsed.country) document.getElementById('fCountry').value = parsed.country;
+    if (!document.getElementById('fDeadline').value && parsed.deadline && /^\d{4}-\d{2}-\d{2}$/.test(parsed.deadline)) document.getElementById('fDeadline').value = parsed.deadline;
+    if (parsed.fundingType) document.getElementById('fFunding').value = parsed.fundingType;
+    if (!document.getElementById('fDesc').value.trim() && parsed.description) document.getElementById('fDesc').value = parsed.description;
+
+    showToast('Auto-filled with AI ✓', 'success');
+    document.getElementById('autofillHint').style.display = 'none';
+  } catch (err) {
+    showToast('Auto-fill failed: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
+}
+
+// ─── BROWSER NOTIFICATIONS ──────────────────────────────────────────────────
+
+const NOTIF_ENABLED_KEY = 'scholarhub_notif_enabled';
+const NOTIF_LAST_KEY = 'scholarhub_notif_last_check';
+
+function isNotifEnabled() { return localStorage.getItem(NOTIF_ENABLED_KEY) === '1'; }
+
+async function toggleNotifications() {
+  if (isNotifEnabled()) {
+    localStorage.removeItem(NOTIF_ENABLED_KEY);
+    updateNotifUI();
+    showToast('Notifications disabled', 'info');
+    return;
+  }
+  if (!('Notification' in window)) {
+    showToast('This browser does not support notifications', 'error');
+    return;
+  }
+  let perm = Notification.permission;
+  if (perm === 'default') {
+    perm = await Notification.requestPermission();
+  }
+  if (perm !== 'granted') {
+    showToast('Notification permission denied', 'error');
+    return;
+  }
+  localStorage.setItem(NOTIF_ENABLED_KEY, '1');
+  localStorage.setItem(NOTIF_LAST_KEY, new Date().toISOString());
+  updateNotifUI();
+  showToast('Notifications enabled — we will remind you about upcoming deadlines', 'success');
+  checkDeadlinesForNotif();
+}
+
+function updateNotifUI() {
+  const btn = document.getElementById('notifToggleBtn');
+  if (!btn) return;
+  btn.textContent = isNotifEnabled() ? '🔔 Notifications: ON' : '🔕 Notifications: OFF';
+  btn.style.color = isNotifEnabled() ? 'var(--green)' : 'var(--text2)';
+}
+
+function checkDeadlinesForNotif() {
+  if (!isNotifEnabled() || Notification.permission !== 'granted') return;
+  const now = new Date();
+  const lastCheck = localStorage.getItem(NOTIF_LAST_KEY);
+  const lastDate = lastCheck ? new Date(lastCheck) : new Date(0);
+  // Only fire each unique (scholarship, day) once
+  const todayKey = now.toISOString().split('T')[0];
+
+  scholarships.forEach(s => {
+    if (s.status === 'Accepted' || s.status === 'Rejected') return;
+    const d = new Date(s.deadline + 'T00:00:00');
+    const diff = d - now;
+    const days = Math.ceil(diff / 86400000);
+    if (diff < 0) return; // expired
+
+    // Notify at: 30, 14, 7, 3, 1 day(s) before — once per day
+    const triggerDays = [30, 14, 7, 3, 1];
+    if (!triggerDays.includes(days)) return;
+
+    const notifKey = `scholarhub_notif_sent_${s.id}_${todayKey}`;
+    if (localStorage.getItem(notifKey)) return;
+
+    try {
+      const n = new Notification(`⏰ ${s.name} — ${days} day${days !== 1 ? 's' : ''} left`, {
+        body: `Deadline: ${fmtDate(s.deadline)} (${s.country}). Status: ${s.status}. Click to open ScholarHub.`,
+        tag: `scholarhub-${s.id}`,
+        icon: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🎓</text></svg>',
+      });
+      n.onclick = () => { window.focus(); n.close(); };
+      localStorage.setItem(notifKey, '1');
+    } catch (e) { /* ignore */ }
+  });
+  localStorage.setItem(NOTIF_LAST_KEY, now.toISOString());
+}
+
+// Run deadline check on load and every 30 minutes while the page is open
+setInterval(checkDeadlinesForNotif, 30 * 60 * 1000);
+
 // ─── INIT ────────────────────────────────────────────────────────────────────
 
 load();
@@ -2246,6 +2494,8 @@ updateCountryFilter();
 refreshScholarshipDropdowns();
 renderProviderSelectors();
 renderSettings();
+updateNotifUI();
+checkDeadlinesForNotif();
 
 // Wire up essay word counter
 const essayEl = document.getElementById('essayText');

@@ -5,6 +5,44 @@ All notable changes to ScholarHub will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] — 2026-06-19
+
+### Added — Backup & Restore
+- **Export to JSON** — One-click download of all scholarships as `scholarhub-backup-YYYY-MM-DD.json` with metadata (app version, export timestamp, count)
+- **Import from JSON** — Upload a backup file and choose to MERGE or REPLACE existing data
+- Backward-compatible: accepts both raw array and `{ scholarships: [...] }` formats
+- Auto-normalizes imported entries, assigns fresh IDs to avoid collisions, preserves status history when present
+
+### Added — AI Auto-fill from URL
+- Paste a scholarship URL in the Add/Edit modal — when the link is valid and the name field is empty, an "Auto-fill with AI" button appears
+- AI extracts: name, country, deadline (estimates next annual cycle if exact date unknown), funding type, description
+- Returns strict JSON for reliable parsing
+- Never overwrites fields the user has already filled in
+- Uses the currently selected AI provider
+
+### Added — Browser Deadline Notifications
+- New toggle button on the Deadlines page: "🔕 Notifications: OFF" / "🔔 Notifications: ON"
+- Requests browser Notification permission on first enable
+- Fires reminders at: 30, 14, 7, 3, and 1 day(s) before each deadline
+- Skips Accepted / Rejected / expired scholarships
+- Each (scholarship, day) notification fires at most once per day (deduplicated via localStorage)
+- Auto-checks every 30 minutes while the page is open
+- Notification click focuses the ScholarHub tab
+- Custom 🎓 icon
+
+### Added — Top bar export/import buttons
+- New "Export" and "Import" buttons in the top bar next to "Sample Data" and "Add Scholarship"
+- Import button uses a hidden file input styled as a regular button
+
+### Changed
+- Updated README with live site URL: https://subarnazen.github.io/funded/
+- README "Quick Start" now lists using the live site as Option 1
+- Added "Backup & restore", "AI auto-fill from URL", and "Browser notifications" bullets to the Core Tracker features
+
+### Deployed
+- **GitHub Pages enabled** — site is live at https://subarnazen.github.io/funded/
+- Repo starred
+
 ## [2.0.0] — 2026-06-19
 
 ### Added — Multi-provider AI support

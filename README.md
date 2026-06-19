@@ -12,6 +12,9 @@ A privacy-first, single-page scholarship tracking app with multi-provider AI fea
 - **Smart filtering** — Filter by status, funding type, country; full-text search across name, country, description.
 - **Deadlines dashboard** — Visual countdown with progress bars and urgency colors.
 - **Persistent storage** — All data is stored in your browser's `localStorage`. No account, no server.
+- **Backup & restore** — One-click JSON export/import. Merge or replace existing data on import.
+- **AI auto-fill from URL** — Paste a scholarship URL in the form and let the AI extract name, country, deadline, funding type, and description automatically.
+- **Browser notifications** — Optional reminders at 30, 14, 7, 3, and 1 day(s) before each deadline.
 
 ### 🤖 AI Features (multi-provider)
 ScholarHub supports four AI providers — pick one or use them all:
@@ -65,18 +68,21 @@ Pick any tracked scholarship and the AI generates a personalized week-by-week pl
 
 ## 🚀 Quick Start
 
-### Option 1: Download and open
+### Option 1: Use the live site
+👉 **[https://subarnazen.github.io/funded/](https://subarnazen.github.io/funded/)** — hosted on GitHub Pages, free to use.
+
+### Option 2: Download and open
 1. Download `index.html`
 2. Open it in any modern browser (Chrome, Firefox, Safari, Edge)
 3. Done!
 
-### Option 2: Host on GitHub Pages
+### Option 3: Host on GitHub Pages
 1. Fork this repo
 2. Go to **Settings → Pages**
 3. Source: **Deploy from a branch**, Branch: **main**, Folder: **/ (root)**
 4. Save. Your site will be live at `https://<your-username>.github.io/funded/`
 
-### Option 3: Any static host
+### Option 4: Any static host
 Deploy `index.html` to Netlify, Vercel, Cloudflare Pages, Surge, or any static hosting service. No build step required.
 
 ## 📖 Usage Guide
