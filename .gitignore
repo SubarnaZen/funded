@@ -1,0 +1,36 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.settings/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Dependencies (none, but just in case)
+node_modules/
+
+# Build artifacts (none — this is a static HTML project)
+dist/
+build/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+*.secret
+
+# Test artifacts
+coverage/
+.test-results/
